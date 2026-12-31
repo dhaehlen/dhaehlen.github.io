@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Blackjack strategy trainer</title>
+<meta name="claude:search" content="A blackjack basic strategy trainer and flashcard-style game. The player sees the dealer's up card and a two-card hand, then picks hit, stand, double or split. The table rules are printed on the felt, the hand total can be hidden, and a blackjack gets its own splash screen. It deals missed hands more often, shows the full strategy chart, and maps accuracy for every hand. Progress can be exported to a CSV file and imported again. Claret card-table look with large playing cards.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Zilla+Slab:wght@600;700&display=swap">
+<style>
+:root{color-scheme:dark;--felt:#741730;--deep:#560e22;--line:#a34a60;--ink:#fff6f0;--soft:#f3cdd0;--dark:#24121a;--H:#f8e6d6;--S:#2b1a2b;--D:#f4b83a;--P:#62c0cc;--slab:"Zilla Slab",Rockwell,Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--felt);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--slab);line-height:1.1}
+button{font:inherit;color:inherit;background:none;border:0;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+.H{background:var(--H);color:var(--dark)}.S{background:var(--S);color:#fff}.D{background:var(--D);color:var(--dark)}.P{background:var(--P);color:var(--dark)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--deep);padding:10px max(16px,calc((100% - 1200px)/2));display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px}
+h1{font-size:23px}
+nav{display:flex;gap:4px}
+nav button{padding:0 18px;border-radius:8px;font-weight:600;color:var(--soft)}
+nav button[aria-selected=true]{background:var(--ink);color:var(--deep)}
+main{flex:1;display:flex;flex-direction:column;width:100%;max-width:1232px;margin:auto;padding:12px 16px 20px}
+main>section{flex:1}
+@media(max-width:560px){h1{font-size:19px}main{padding-bottom:12px}nav{width:100%}nav button{flex:1;padding:0}}
+@media(max-width:560px) and (max-height:740px){h1{position:absolute;clip-path:inset(50%)}}
+</style>
+<header><h1>Blackjack strategy trainer</h1>
+<nav role="tablist" aria-label="Views"><button role="tab" id="t-play" aria-controls="play" aria-selected="true">Play</button><button role="tab" id="t-chart" aria-controls="chart" aria-selected="false">Chart</button><button role="tab" id="t-stats" aria-controls="stats" aria-selected="false">Stats</button></nav></header>
+<main>
+<style>
+#play{display:flex;flex-direction:column;gap:10px}
+#filters{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none}
+#filters button{flex:none;border:1px solid var(--line);border-radius:22px;padding:0 15px;font-weight:500}
+#filters button[aria-pressed=true]{background:var(--ink);color:var(--deep);border-color:var(--ink);font-weight:700}
+#table{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:8px;position:relative}
+.seat{text-align:center}.seat p{color:var(--soft);font-weight:500;margin-bottom:6px}.seat b{color:var(--ink);font-weight:700}
+.cards{display:flex;justify-content:center;gap:10px}
+.card{width:var(--w);height:calc(var(--w)*1.42);border-radius:calc(var(--w)*.085);background:#fff;color:#1d1620;position:relative;box-shadow:0 5px 0 #0004;animation:deal .22s ease-out both}
+.card:nth-child(2){animation-delay:.06s}
+.card.r{color:#c81e3a}
+.card strong{position:absolute;left:8%;top:4%;font:700 calc(var(--w)*.36)/1 var(--slab);letter-spacing:-.04em}
+.card svg{position:absolute;right:9%;bottom:8%;width:58%;height:auto;fill:currentColor}
+.card svg.s{left:9%;right:auto;top:32%;bottom:auto;width:20%}
+.back{background:repeating-linear-gradient(45deg,#62c0cc 0 6px,#2f8794 6px 12px);border:calc(var(--w)*.07) solid #fff}
+@keyframes deal{from{transform:translateY(-18px);opacity:0}}
+#dealer{--w:clamp(54px,9.6vh,124px)}#hand{--w:clamp(74px,13.2vh,164px)}
+#good{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;color:#0d6b55;font:700 24px/1 var(--slab);padding:12px 22px;border-radius:30px;box-shadow:0 5px 0 #0004;white-space:nowrap}
+#dock{width:100%;max-width:720px;margin:auto;min-height:224px;display:flex;flex-direction:column;justify-content:flex-end}
+#moves{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#moves button{min-height:68px;border-radius:12px;font:700 23px/1 var(--slab);box-shadow:0 4px 0 #0004}
+#moves button:active{transform:translateY(3px);box-shadow:none}
+#moves button.off{background:none;color:var(--soft);box-shadow:inset 0 0 0 1px var(--line);opacity:.65}
+kbd{display:none;font:600 13px/1 Figtree,sans-serif;margin-left:9px;padding:4px 7px;border-radius:5px;border:1px solid currentColor;opacity:.7}
+@media(hover:hover) and (min-width:700px){kbd{display:inline-block}}
+#oops{background:#fff;color:var(--dark);border-radius:14px;padding:14px 16px}
+#oops h2{font-size:24px}#oops p{margin:4px 0 10px}
+#strip{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;margin-bottom:12px;text-align:center;font-size:13px;font-weight:600}
+#strip b{display:block;border-radius:5px;padding:4px 0;font-size:15px}
+#strip .now b{outline:3px solid #c81e3a;outline-offset:1px}#strip .now{color:#b01530}
+#next{width:100%;background:var(--felt);color:#fff;border-radius:10px;font-weight:700;min-height:50px}
+#felt{display:block;width:100%;max-width:370px;margin:0 auto auto;overflow:visible;text-anchor:middle;fill:var(--soft);font:500 14.5px Figtree,system-ui,sans-serif}
+#felt .big{font:700 25px var(--slab);fill:var(--D)}
+#tot{font-size:15px;font-weight:600;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:0 10px;margin:-11px -6px -11px 0}
+#tot kbd{text-decoration:none;margin-left:6px;padding:3px 6px}
+#bj{position:fixed;inset:0;z-index:9;width:100%;overflow:hidden;background:var(--D);color:var(--dark);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(16px,4vh,36px);animation:fade .18s ease-out both}
+#bj::before{content:"";position:absolute;left:50%;top:50%;width:220vmax;height:220vmax;margin:-110vmax;background:repeating-conic-gradient(#f8cb62 0 9deg,#0000 9deg 18deg);animation:spin 40s linear infinite}
+#bj>*{position:relative}
+#bj .cards{--w:clamp(120px,24vh,210px);gap:0}
+#bj .card{animation:none;box-shadow:0 8px 0 #0003}
+#bj .card:first-child{transform:rotate(-9deg) translateX(8%)}#bj .card:last-child{transform:rotate(8deg) translate(-8%,3%)}
+#bj strong.t{font:700 clamp(54px,15vw,120px)/1 var(--slab);color:var(--felt);animation:pop .35s .08s cubic-bezier(.3,1.6,.5,1) both}
+#bj span.t{font-size:18px;font-weight:600;padding:0 20px}
+@keyframes fade{from{opacity:0}}@keyframes pop{from{transform:scale(.5)}}@keyframes spin{to{transform:rotate(1turn)}}
+#score{text-align:center;color:var(--soft);font-size:15px}
+#score b{color:var(--ink)}
+@media(min-width:700px){#moves{grid-template-columns:repeat(4,1fr)}#felt{max-width:560px}#filters{justify-content:center}}
+</style>
+<section id="play" role="tabpanel" aria-labelledby="t-play">
+<div id="filters" role="group" aria-label="Hands to practice"></div>
+<div id="table"><div class="seat"><p>Dealer shows <b id="dl"></b></p><div class="cards" id="dealer"></div></div>
+<div class="seat"><p><span id="yh">You have</span> <b id="pl"></b> <button id="tot"></button></p><div class="cards" id="hand"></div></div>
+<div id="good" hidden>Correct</div></div>
+<div id="dock"><svg id="felt" viewBox="0 0 360 76" role="img"></svg><div id="moves"><button id="m-H" class="H">Hit<kbd>H</kbd></button><button id="m-S" class="S">Stand<kbd>S</kbd></button><button id="m-D" class="D">Double<kbd>D</kbd></button><button id="m-P" class="P">Split<kbd>P</kbd></button></div>
+<div id="oops" hidden><h2 id="ot"></h2><p id="or"></p><div id="strip"></div><button id="next">Next hand<kbd>Enter</kbd></button></div></div>
+<button id="bj" hidden><span class="cards" id="bc"></span><strong class="t">Blackjack!</strong><span class="t" id="bt"></span></button>
+<p id="score"></p><p id="live" aria-live="assertive" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></p>
+</section>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;justify-content:space-between;margin:10px 0 18px}
+.top h2{font-size:32px}
+.key{display:flex;flex-wrap:wrap;gap:8px 16px;font-weight:500;font-size:15px}
+.key i{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:5px;margin-right:6px;font-style:normal;font-weight:700;font-size:14px}
+.grids{display:grid;gap:26px 24px}
+@media(min-width:1000px){.grids{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.grids h3{font-size:21px;margin-bottom:8px}
+table{width:100%;max-width:640px;table-layout:fixed;border-collapse:separate;border-spacing:2px;text-align:center;font-size:14px}
+@media(min-width:1000px){table{max-width:none}}
+th{font-weight:600;color:var(--soft);height:26px;padding:0}
+th:first-child{width:40px;text-align:left;color:var(--ink)}
+td{padding:0;height:32px;border-radius:4px;font-weight:700}
+.note{color:var(--soft);font-size:15px;margin-top:20px;max-width:66ch}
+</style>
+<section id="chart" role="tabpanel" aria-labelledby="t-chart" hidden>
+<div class="top"><h2>The right move for every hand</h2><div class="key"><span><i class="H">H</i>Hit</span><span><i class="S">S</i>Stand</span><span><i class="D">D</i>Double</span><span><i class="P">P</i>Split</span></div></div>
+<div class="grids" id="cg"></div>
+<p class="note">Your hand is on the left and the dealer's up card is along the top. Table rules: <span id="cr"></span>.</p>
+</section>
+<style>
+#nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:10px 0 24px}
+#nums b{display:block;font:700 clamp(32px,7vw,52px)/1 var(--slab)}#nums span{color:var(--soft);font-size:15px;line-height:1.3;display:block;margin-top:4px}
+#weak{background:var(--deep);margin:0 calc(50% - 50vw) 26px;padding:20px calc(50vw - 50%)}
+#weak h2{font-size:26px;margin-bottom:10px}
+#wl{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:0 32px}
+@media(min-width:800px){#wl{grid-template-columns:1fr 1fr}}
+#wl li{display:grid;grid-template-columns:minmax(0,1fr) auto 62px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+#wl i{font-style:normal;font-weight:700;border-radius:5px;padding:2px 9px;font-size:15px}#wl em{font-style:normal;text-align:right;font-weight:600}
+#drill{background:var(--ink);color:var(--deep);font-weight:700;border-radius:10px;padding:0 22px}
+.a0{background:#ff8352;color:var(--dark)}.a1{background:#f8d56f;color:var(--dark)}.a2{background:#a8d9d2;color:var(--dark)}.a3{background:#2f8f80;color:#fff}.no{background:#0002;box-shadow:inset 0 0 0 1px #a34a6099}
+#stats td{font-size:13px}#stats td button{width:100%;height:100%;min-height:32px;padding:0;border-radius:4px}
+#pick{min-height:26px;font-weight:600;margin:0 0 14px}
+#back{margin-top:28px;border-top:1px solid var(--line);padding-top:18px}#back h2{font-size:26px}#back p{margin:6px 0 12px;max-width:66ch}
+.acts{display:flex;flex-wrap:wrap;gap:10px}.acts button{border:1px solid var(--line);border-radius:10px;padding:0 18px;font-weight:600}.acts button.go{background:var(--ink);color:var(--deep);border-color:var(--ink);font-weight:700}
+#ask{background:var(--deep);border-radius:12px;padding:14px 16px;margin-top:12px}
+#foot{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-top:20px;color:var(--soft);font-size:15px}
+#foot button{border:1px solid var(--line);border-radius:8px;padding:0 16px;color:var(--ink)}
+</style>
+<section id="stats" role="tabpanel" aria-labelledby="t-stats" hidden>
+<div id="nums"></div>
+<div id="weak"><h2>Where you slip</h2><p id="wn"></p><ul id="wl"></ul><button id="drill">Drill these hands</button></div>
+<div class="top"><h2>Accuracy by hand</h2><div class="key"><span><i class="a0"></i>Under 50%</span><span><i class="a1"></i>50 to 79%</span><span><i class="a2"></i>80 to 99%</span><span><i class="a3"></i>100%</span><span><i class="no"></i>Not tried</span></div></div>
+<p id="pick" aria-live="polite">Each square is the percentage right over your last 10 tries. Select one for details.</p>
+<div class="grids" id="sg"></div>
+<div id="back"><h2>Back up your progress</h2><p>Export a CSV file to keep a copy. Import it later to pick up where you left off.</p>
+<div class="acts"><button id="exp">Export progress</button><button id="imp">Import progress</button><button id="undo" hidden>Undo import</button></div>
+<input type="file" id="file" accept=".csv,.txt,text/csv,text/plain" hidden aria-label="Progress file">
+<p id="bmsg" role="status"></p>
+<div id="ask" hidden><p id="aq"></p><div class="acts"><button id="yes" class="go">Replace my stats</button><button id="no">Cancel</button></div></div></div>
+<div id="foot"><span id="sync"></span><button id="reset">Reset stats</button><button id="keep" hidden>Keep them</button></div>
+</section>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id),UP=['2','3','4','5','6','7','8','9','T','A'];
+const NAME={H:'Hit',S:'Stand',D:'Double',P:'Split'};
+const r=(id,label,moves,group)=>({id,label,moves,group});
+const ROWS=[
+ r('h8','5–8','HHHHHHHHHH','hard'),r('h9','9','HDDDDHHHHH','hard'),r('h10','10','DDDDDDDDHH','hard'),r('h11','11','DDDDDDDDDD','hard'),
+ r('h12','12','HHSSSHHHHH','hard'),r('h13','13','SSSSSHHHHH','hard'),r('h14','14','SSSSSHHHHH','hard'),r('h15','15','SSSSSHHHHH','hard'),r('h16','16','SSSSSHHHHH','hard'),r('h17','17+','SSSSSSSSSS','hard'),
+ r('s2','A,2','HHHDDHHHHH','soft'),r('s3','A,3','HHHDDHHHHH','soft'),r('s4','A,4','HHDDDHHHHH','soft'),r('s5','A,5','HHDDDHHHHH','soft'),r('s6','A,6','HDDDDHHHHH','soft'),r('s7','A,7','DDDDDSSHHH','soft'),r('s8','A,8','SSSSDSSSSS','soft'),r('s9','A,9','SSSSSSSSSS','soft'),
+ r('p2','2,2','PPPPPPHHHH','pair'),r('p3','3,3','PPPPPPHHHH','pair'),r('p4','4,4','HHHPPHHHHH','pair'),r('p5','5,5','DDDDDDDDHH','pair'),r('p6','6,6','PPPPPHHHHH','pair'),r('p7','7,7','PPPPPPHHHH','pair'),r('p8','8,8','PPPPPPPPPP','pair'),r('p9','9,9','PPPPPSPPSS','pair'),r('pT','10,10','SSSSSSSSSS','pair'),r('pA','A,A','PPPPPPPPPP','pair')];
+const BY=Object.fromEntries(ROWS.map(x=>[x.id,x]));
+const GROUPS=[['hard','Hard totals'],['soft','Soft totals'],['pair','Pairs']];
+const CELLS=ROWS.flatMap(x=>UP.map((u,c)=>({k:x.id+'_'+u,row:x,c,u,move:x.moves[c]})));
+const EASY=new Set(['h8','h17','s9','pT']);
+const un=u=>u=='T'?'10':u=='A'?'ace':u, art=u=>u=='A'||u=='8'?'an '+un(u):'a '+un(u);
+const rnd=n=>Math.floor(Math.random()*n),pick=a=>a[rnd(a.length)];
+
+/* table rules, printed on the felt */
+const RULES={pays:'3 to 2',decks:6,h17:true,das:true,surrender:false};
+const ruleText=R=>[`Blackjack pays ${R.pays}`,`Dealer ${R.h17?'hits':'stands on'} soft 17, ${R.decks} decks`,`${R.das?'Double':'No double'} after split, ${R.surrender?'':'no '}surrender`];
+{const t=ruleText(RULES);$('cr').textContent=t.map(a=>a[0].toLowerCase()+a.slice(1)).join(', ');
+ $('felt').setAttribute('aria-label','Table rules: '+t.join('. '));
+ $('felt').innerHTML=t.map((a,i)=>{const y=[14,35,55][i];return`<path id="arc${i}" d="M0 ${y}Q180 ${y+20} 360 ${y}" fill="none"/><text${i?'':' class="big"'}><textPath href="#arc${i}" startOffset="50%">${a}</textPath></text>`}).join('')}
+
+/* why the move is right */
+function why({row,c,u,move:m}){
+ const id=row.id,low=c<5,d=art(u);
+ if(id=='h8')return'No single card can bust you, and the total is too small to double.';
+ if(id=='h9')return m=='D'?`The dealer is weak with ${d}. Double 9 against 3 to 6.`:'Double 9 only against 3 to 6. Otherwise just hit.';
+ if(id=='h10'||id=='p5')return(id=='p5'?'Never split 5s. Play them as a 10. ':'')+(m=='D'?'Double 10 against 2 to 9, where you are the favorite.':'Against a 10 or ace, doubling 10 risks too much. Just hit.');
+ if(id=='h11')return'11 is the best total to double. At this table, double it against everything.';
+ if(id=='h12')return m=='S'?`The dealer busts often with ${d}, so don't risk drawing a 10.`:low?'12 is the exception: stand only against 4 to 6. Few cards bust you.':`With ${d}, the dealer usually makes 17 or better. 12 won't hold up.`;
+ if(id=='h17')return'Drawing would bust you too often. Always stand on hard 17 or more.';
+ if(row.group=='hard')return m=='S'?`The dealer is weak with ${d}. Stand on 13 to 16 and let them risk busting.`:`With ${d}, the dealer usually makes 17 or better. Standing loses more than hitting.`;
+ if(id=='s2'||id=='s3')return m=='D'?'The dealer is at their weakest. Double A,2 and A,3 against 5 or 6.':'Double A,2 and A,3 only against 5 or 6. One card can\'t bust you, so hit.';
+ if(id=='s4'||id=='s5')return m=='D'?'Double A,4 and A,5 against 4 to 6, while the dealer is weak.':'Double A,4 and A,5 only against 4 to 6. One card can\'t bust you, so hit.';
+ if(id=='s6')return m=='D'?'Double A,6 against 3 to 6. Your hand can\'t bust and the dealer\'s often does.':'Double A,6 only against 3 to 6, and never stand. One card can\'t bust you.';
+ if(id=='s7')return m=='D'?'Double A,7 against 2 to 6. The dealer is weak and one card can\'t bust you.':m=='S'?`18 holds up well against ${d}, so leave it alone.`:`18 is an underdog against ${d}. One card can't bust you, so try to improve.`;
+ if(id=='s8')return m=='D'?'The one exception for A,8: double against a 6 when the dealer hits soft 17.':'19 is already strong. Stand, except to double against a 6.';
+ if(id=='s9')return'20 is nearly unbeatable. Leave it alone.';
+ if(id=='pA')return'Always split aces. Two hands starting at 11 beat one starting at 12.';
+ if(id=='p8')return'Always split 8s. 16 is the worst total, and two 8s are both better starts.';
+ if(id=='pT')return'20 is nearly unbeatable. Never split 10s.';
+ if(id=='p9')return m=='P'?`Split 9s against 2 to 6, 8 and 9. Two 9s do better than 18 against ${d}.`:u=='7'?'Your 18 beats the 17 a dealer 7 often makes. Stand.':`Splitting puts more money at risk against ${d}. Stand on 18.`;
+ if(id=='p4')return m=='P'?'Split 4s only against 5 or 6, where you may get to double each hand.':'8 is a decent start. Split 4s only against 5 or 6.';
+ if(id=='p6')return m=='P'?'Split 6s against 2 to 6. Two 6s beat a 12 while the dealer is weak.':`Split 6s only against 2 to 6. Against ${d}, hit the 12.`;
+ const n=row.label[0];return m=='P'?`Split ${n}s against 2 to 7.`+(n=='7'?' 14 is a poor total to play.':' Splitting can set up a good double.'):`Split ${n}s only against 2 to 7. Against ${d}, just hit.`;
+}
+
+/* saved results: base is what the account holds, pend is answers not yet saved there */
+const LS='bj-trainer-1';let again=[],base={},pend=[],cur={},col=null,ready=false,busy=false;
+const clean=o=>{const out={};for(const id in o||{})if(BY[id]){out[id]={};for(const u of UP){const x=o[id]?.[u];if(x&&Number.isFinite(x.n)&&Number.isFinite(x.c)&&typeof x.r=='string')out[id][u]={n:x.n,c:x.c,r:x.r.replace(/[^01]/g,'').slice(-10)}}}return out};
+const add=(o,k,ok)=>{const[id,u]=k.split('_'),x=(o[id]??={})[u]??={n:0,c:0,r:''};x.n++;x.c+=ok;x.r=(x.r+ok).slice(-10)};
+const rebuild=()=>{cur=structuredClone(base);for(const[k,ok]of pend)add(cur,k,ok)};
+const store=()=>{try{localStorage.setItem(LS,JSON.stringify({base,pend,over}))}catch{}};
+try{const s=JSON.parse(localStorage.getItem(LS));if(s){base=clean(s.base);pend=(s.pend||[]).filter(p=>CELLS.some(c=>c.k==p[0]))}}catch{}
+rebuild();
+const got=x=>cur[x.row.id]?.[x.u];
+const pct=s=>Math.round(100*[...s.r].filter(a=>a=='1').length/s.r.length);
+const skill=s=>{let a=.5,b=1;[...s.r].reverse().forEach((v,i)=>{const w=.8**i;a+=w*v;b+=w});return a/b};
+const say=t=>$('sync').textContent=t;
+say('Saved in this browser.');
+const pause=t=>new Promise(f=>setTimeout(f,t)),OK='Saved to your account, so it follows you between phone and PC.';
+let over=false,srv=new Set(),latest=null,idleAt=0,tk; /* over: base replaces whatever the account holds (after an import or reset) */
+try{over=JSON.parse(localStorage.getItem(LS))?.over===true}catch{}
+async function flush(){
+ if(!ready||busy||(!pend.length&&!over))return;busy=true;
+ try{
+  if(over){for(const{id}of ROWS){if(base[id]&&Object.keys(base[id]).length){await col.doc(id).set({cells:structuredClone(base[id])});srv.add(id)}else if(srv.has(id)){await col.doc(id).delete();srv.delete(id)}}over=false;store()}
+  while(pend.length){const id=pend[0][0].split('_')[0],part=structuredClone(base[id]||{}),o={[id]:part},sent=pend.filter(p=>p[0].startsWith(id+'_'));
+   for(const[k,ok]of sent)add(o,k,ok);
+   await col.doc(id).set({cells:o[id]});srv.add(id);
+   base[id]=o[id];pend=pend.filter(p=>!sent.includes(p));store()}
+  say(OK)
+ }catch{say('Saved in this browser. Will try your account again after the next hand.')}
+ busy=false;idleAt=Date.now();
+}
+async function replaceAll(o){while(busy)await pause(100);base=o;pend=[];again=[];over=true;rebuild();store();paint();await flush()}
+function take(){
+ if(!latest)return;clearTimeout(tk);
+ if(busy||Date.now()-idleAt<1500){tk=setTimeout(take,1500);return}
+ const s=latest;latest=null;srv=new Set(s.docs.map(d=>d.id));ready=true;
+ if(!over){const o={};s.docs.forEach(d=>o[d.id]=d.data()?.cells);base=clean(o);rebuild();store();paint()}
+ say(OK);flush();
+}
+(async()=>{try{
+ const[db,user]=await Promise.all([window.claude?.use?.('db'),window.claude?.use?.('user')]);if(!db||!user)return;
+ const me=await user.id();if(!me)return;
+ col=db.collection('data/users/'+me);
+ col.onSnapshot(s=>{if(s.metadata?.fromCache)return;latest=s;take()},()=>{});
+}catch{}})();
+
+/* dealing */
+let filter='all',hand=null,recent=[],lock=false,wrongAt=0,lastBJ=true,bjAt=0,sum='',showSum=true,run=0,best=0,right=0,tries=0,timer;
+const weak=()=>CELLS.filter(x=>{const s=got(x);return s&&s.r.includes('0')&&skill(s)<.8}).sort((a,b)=>skill(got(a))-skill(got(b)));
+const FILTERS=[['all','All hands'],['hard','Hard'],['soft','Soft'],['pair','Pairs'],['weak','Weak spots']];
+function pool(){return filter=='all'?CELLS:filter=='weak'?weak().slice(0,20):CELLS.filter(x=>x.row.group==filter)}
+function weight(x){const s=got(x);return s?.06+2.6*(1-skill(s))**1.5:EASY.has(x.row.id)?.2:1}
+function choose(){
+ let p=pool();if(!p.length){filter='all';p=CELLS}
+ again.forEach(a=>a.wait--);
+ const due=again.findIndex(a=>a.wait<=0&&p.includes(a.x));if(due>=0)return again.splice(due,1)[0].x;
+ const skip=recent.slice(-Math.min(4,p.length-1)||recent.length),q=p.filter(x=>!skip.includes(x));
+ let t=q.reduce((a,x)=>a+weight(x),0)*Math.random();for(const x of q)if((t-=weight(x))<=0)return x;return q[q.length-1];
+}
+const val=v=>v==10?'T':v==11?'A':String(v);
+function twoCards(row){
+ const n=row.id.slice(1);if(row.group=='pair')return[n,n];
+ if(row.group=='soft')return Math.random()<.5?['A',n]:[n,'A'];
+ const tot=n=='8'?5+rnd(4):n=='17'?17+rnd(3):+n,o=[];
+ for(let a=2;a<=10;a++){const b=tot-a;if(b>=2&&b<=10&&a!=b)o.push([val(a),val(b)])}return pick(o);
+}
+const SUIT={s:'M50 4C62 28 92 42 92 64c0 20-24 27-36 11 1 10 5 16 10 21H34c5-5 9-11 10-21C32 91 8 84 8 64 8 42 38 28 50 4Z',h:'M50 94C20 68 6 52 6 32 6 6 40 2 50 28 60 2 94 6 94 32c0 20-14 36-44 62Z',d:'M50 3 88 50 50 97 12 50Z',c:'M50 4a22 22 0 0 1 17 36 22 22 0 1 1-11 34c1 11 5 17 10 22H34c5-5 9-11 10-22a22 22 0 1 1-11-34A22 22 0 0 1 50 4Z'};
+const WORD={s:'spades',h:'hearts',d:'diamonds',c:'clubs'};
+function card(v){const su=pick(['s','h','d','c']),f=v=='T'?pick(['10','J','Q','K']):v,g=c=>`<svg class="${c}" viewBox="0 0 100 100" aria-hidden="true"><path d="${SUIT[su]}"/></svg>`;
+ return`<div class="card ${'hd'.includes(su)?'r':''}" role="img" aria-label="${f} of ${WORD[su]}"><strong aria-hidden="true">${f}</strong>${g('s')}${g('')}</div>`}
+function total(x,cs){const v=cs.map(c=>c=='T'?10:c=='A'?11:+c);return x.row.group=='pair'?`a pair of ${cs[0]=='A'?'aces':cs[0]=='T'?'10s':cs[0]+'s'}`:(x.row.group=='soft'?'soft ':'')+(v[0]+v[1])}
+ /* hand total, shown or left to the player, before and after an answer */
+const PREF='bj-trainer-prefs';try{showSum=JSON.parse(localStorage.getItem(PREF))?.sum!==false}catch{}
+function paintSum(){const on=showSum;$('yh').textContent=on?'You have':'Your hand';$('pl').textContent=on?sum:'';$('tot').innerHTML=(showSum?'Hide total':'Show total')+'<kbd>T</kbd>'}
+function flipSum(){showSum=!showSum;try{localStorage.setItem(PREF,JSON.stringify({sum:showSum}))}catch{}paintSum()}
+/* a natural 21 needs no decision, so it is celebrated and never scored */
+function blackjack(){
+ lastBJ=true;lock=true;hand=null;const up=pick(CELLS).u,cs=Math.random()<.5?['A','T']:['T','A'],mine=cs.map(card).join('');
+ $('dealer').innerHTML=card(up)+'<div class="card back" role="img" aria-label="Face-down card"></div>';$('hand').innerHTML=mine;
+ $('dl').textContent=art(up);sum='blackjack';paintSum();
+ $('good').hidden=true;$('oops').hidden=true;$('moves').hidden=false;$('felt').style.display='';$('m-P').disabled=true;$('m-P').classList.add('off');chips();
+ timer=setTimeout(()=>{if($('play').hidden)return deal();
+  $('bc').innerHTML=mine;$('bt').textContent=`Pays ${RULES.pays}`+(up=='A'||up=='T'?', unless the dealer has one too':'');
+  $('bj').hidden=false;bjAt=Date.now();$('live').textContent='Blackjack! '+$('bt').textContent;$('bj').focus({preventScroll:true});timer=setTimeout(endBJ,2800)},650);
+}
+function endBJ(){if($('bj').hidden||Date.now()-bjAt<400)return;$('bj').hidden=true;deal()}
+function deal(){
+ clearTimeout(timer);$('bj').hidden=true;
+ if(filter=='all'&&!lastBJ&&Math.random()<1/21)return blackjack();
+ lastBJ=false;lock=false;hand=choose();recent.push(hand);recent=recent.slice(-4);
+ const cs=twoCards(hand.row);hand.cs=cs;
+ $('dealer').innerHTML=card(hand.u)+'<div class="card back" role="img" aria-label="Face-down card"></div>';$('hand').innerHTML=cs.map(card).join('');
+ $('dl').textContent=art(hand.u);sum=total(hand,cs);paintSum();$('felt').style.display='';
+ $('good').hidden=true;$('oops').hidden=true;$('moves').hidden=false;
+ const pair=hand.row.group=='pair';$('m-P').disabled=!pair;$('m-P').classList.toggle('off',!pair);chips();
+}
+function answer(m){
+ if(lock||!hand||(m=='P'&&hand.row.group!='pair'))return;lock=true;
+ const ok=m==hand.move?1:0;pend.push([hand.k,ok]);add(cur,hand.k,ok);store();flush();
+ tries++;right+=ok;run=ok?run+1:0;best=Math.max(best,run);score();
+ if(ok){$('good').hidden=false;$('live').textContent='Correct';timer=setTimeout(deal,750);return}
+ again=again.filter(a=>a.x!=hand);again.push({x:hand,wait:4+rnd(3)});wrongAt=Date.now();
+ $('ot').textContent=`${NAME[hand.move]}, not ${NAME[m].toLowerCase()}`;$('or').textContent=why(hand);
+ $('strip').innerHTML=UP.map((u,i)=>`<div class="${i==hand.c?'now':''}">${u=='T'?10:u}<b class="${hand.row.moves[i]}">${hand.row.moves[i]}</b></div>`).join('');
+ $('strip').setAttribute('role','img');$('strip').setAttribute('aria-label','Best move against each dealer card, 2 through ace: '+[...hand.row.moves].map(a=>NAME[a]).join(', '));
+ $('moves').hidden=true;$('felt').style.display='none';$('oops').hidden=false;$('live').textContent=$('ot').textContent+'. '+$('or').textContent;$('next').focus({preventScroll:true});$('oops').scrollIntoView({block:'nearest'});
+}
+const next=()=>{if(!$('oops').hidden&&Date.now()-wrongAt>400)deal()};
+function score(){$('score').innerHTML=tries?`This session <b>${right} of ${tries}</b>, streak <b>${run}</b>, best <b>${best}</b>`:'Missed hands come back sooner.'}
+function chips(){const w=weak().length;$('filters').innerHTML=FILTERS.filter(f=>f[0]!='weak'||w||filter=='weak').map(([k,t])=>`<button id="f-${k}" data-f="${k}" aria-pressed="${filter==k}">${t}</button>`).join('')}
+
+/* grids */
+function grids(cell){return GROUPS.map(([g,t])=>`<div><h3>${t}</h3><table><thead><tr><th scope="col"><span style="position:absolute;clip-path:inset(50%)">Hand</span></th>${UP.map(u=>`<th scope="col">${u=='T'?10:u}</th>`).join('')}</tr></thead><tbody>${ROWS.filter(x=>x.group==g).map(x=>`<tr><th scope="row">${x.label}</th>${CELLS.filter(c=>c.row==x).map(cell).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}
+$('cg').innerHTML=grids(x=>`<td class="${x.move}">${x.move}</td>`);
+const title=x=>`${x.row.label} vs ${un(x.u)}`;
+const tone=p=>p<50?'a0':p<80?'a1':p<100?'a2':'a3';
+function paint(){
+ const all=CELLS.map(got).filter(Boolean),n=all.reduce((a,s)=>a+s.n,0),c=all.reduce((a,s)=>a+s.c,0),known=all.filter(s=>s.r.length>=3&&/111$/.test(s.r)).length;
+ $('nums').innerHTML=[[n?Math.round(100*c/n)+'%':'–','correct overall'],[n,'hands answered'],[`${known}`,'of 280 known (last 3 right)']].map(([b,t])=>`<div><b>${b}</b><span>${t}</span></div>`).join('');
+ const w=weak().slice(0,8);$('drill').hidden=!w.length;
+ $('wn').textContent=w.length?'':n?'No weak spots right now. Keep playing to test more hands.':'Play a few hands and the ones you miss will be listed here.';
+ $('wl').innerHTML=w.map(x=>`<li><span>${title(x)}</span><i class="${x.move}">${NAME[x.move]}</i><em>${pct(got(x))}%</em></li>`).join('');
+ $('sg').innerHTML=grids(x=>{const s=got(x),p=s&&pct(s);return`<td class="${s?tone(p):'no'}"><button data-k="${x.k}" aria-label="${title(x)}, ${s?p+'%':'not tried'}">${s?p:''}</button></td>`});
+}
+$('sg').onclick=e=>{const k=e.target.dataset.k;if(!k)return;const x=CELLS.find(c=>c.k==k),s=got(x);$('pick').textContent=`${title(x)}: ${NAME[x.move].toLowerCase()}. `+(s?`${s.c} right of ${s.n} all time, ${pct(s)}% over the last ${s.r.length}.`:'Not tried yet.')};
+function show(id){for(const v of['play','chart','stats']){$(v).hidden=v!=id;$('t-'+v).setAttribute('aria-selected',v==id)}if(id=='stats')paint();scrollTo(0,0)}
+document.querySelector('nav').onclick=e=>{const id=e.target.id;if(id)show(id.slice(2))};
+$('filters').onclick=e=>{const f=e.target.dataset.f;if(f){filter=f;again=[];deal();$('f-'+filter).focus()}};
+$('moves').onclick=e=>{const b=e.target.closest('button');if(b)answer(b.id[2])};
+$('next').onclick=next;$('tot').onclick=flipSum;$('bj').onclick=endBJ;
+$('drill').onclick=()=>{filter='weak';again=[];deal();show('play')};
+let arm=false;const disarm=()=>{arm=false;$('reset').textContent='Reset stats';$('keep').hidden=true};
+$('keep').onclick=disarm;
+$('reset').onclick=async()=>{
+ if(!arm){arm=true;$('reset').textContent='Erase all results';$('keep').hidden=false;return}
+ disarm();prev=null;$('undo').hidden=true;await replaceAll({});
+ run=best=right=tries=0;score();if(filter=='weak')filter='all';deal();
+};
+
+/* export and import. An imported file is untrusted: it is size-limited, parsed as plain text,
+   and rejected whole unless every field matches the fixed lists and ranges below.
+   Nothing from the file is ever shown on the page or run. */
+const HEAD='hand,dealer,tries,correct,last_10',CAP=32768,NEW='That file isn\'t a progress export from this app.';
+const CODE=new Map(CELLS.map(x=>[`${x.row.group} ${x.row.label.replace(',','-').replace('–','-')}|${x.u=='T'?'10':x.u}`,x]));
+const tally=o=>Object.values(o).flatMap(v=>Object.values(v)).reduce((a,x)=>[a[0]+x.n,a[1]+x.c,a[2]+1],[0,0,0]);
+const toCSV=()=>[HEAD,...[...CODE].flatMap(([k,x])=>{const t=got(x);return t?.n?[[...k.split('|'),t.n,t.c,t.r.replace(/1/g,'R').replace(/0/g,'W')].join(',')]:[]})].join('\r\n')+'\r\n';
+function parseCSV(t){
+ const bad=(i,why)=>{throw new Error(`Line ${i+1} ${why}, so nothing was imported.`)};
+ const L=t.replace(/^﻿/,'').split(/\r\n|\n|\r/);while(L.length&&!L[L.length-1].trim())L.pop();
+ if(!L.length)throw new Error('That file is empty.');
+ const sep=[',',';','\t'].find(c=>L[0].trim()===HEAD.replaceAll(',',c));if(!sep)throw new Error(NEW);
+ if(L.length<2)throw new Error('That file has no results in it.');
+ if(L.length>CELLS.length+1)throw new Error('That file has too many lines, so nothing was imported.');
+ const o={};
+ for(let i=1;i<L.length;i++){
+  const f=L[i].split(sep).map(v=>v.trim());if(f.length!=5)bad(i,'has the wrong number of columns');
+  const x=CODE.get(f[0]+'|'+f[1]);if(!x)bad(i,'has an unknown hand');
+  if(!/^[1-9]\d{0,5}$/.test(f[2])||!/^\d{1,6}$/.test(f[3]))bad(i,'has an invalid count');
+  const n=+f[2],c=+f[3],rr=f[4].split('R').length-1;
+  if(c>n)bad(i,'has more correct answers than tries');
+  if(!/^[RW]{1,10}$/.test(f[4])||f[4].length!=Math.min(n,10)||rr>c||f[4].length-rr>n-c)bad(i,'has recent results that don\'t add up');
+  const row=o[x.row.id]??={};if(row[x.u])bad(i,'repeats a hand');
+  row[x.u]={n,c,r:f[4].replace(/R/g,'1').replace(/W/g,'0')};
+ }
+ return o;
+}
+let incoming=null,prev=null,dl;const msg=t=>$('bmsg').textContent=t;
+(async()=>{try{dl=await window.claude?.use?.('downloads')||null}catch{dl=null}})();
+$('exp').onclick=async()=>{
+ const[n]=tally(cur);if(!n)return msg('There\'s nothing to export yet. Play a few hands first.');
+ const d=new Date(),p=v=>String(v).padStart(2,'0'),data=toCSV();
+ const name=`blackjack-progress-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.csv`;
+ if(dl){try{await dl.save({filename:name,data});msg(`Exported ${n} answers.`)}catch{msg('The file wasn\'t saved. Select Export progress to try again.')}return}
+ if(!window.claude){/* outside Claude, for example on GitHub Pages or opened from disk: a normal browser download */
+  const u=URL.createObjectURL(new Blob([data],{type:'text/csv'})),l=Object.assign(document.createElement('a'),{href:u,download:name});
+  document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);msg(`Exported ${n} answers.`);return}
+ try{await navigator.clipboard.writeText(data);msg('Files can\'t be saved here, so your progress was copied as text. Paste it into a text file to keep it.')}catch{msg('Files can\'t be saved here. Open the app on claude.ai to export.')}
+};
+const closeAsk=()=>{incoming=null;$('ask').hidden=true};
+$('imp').onclick=()=>{closeAsk();msg('');$('file').value='';$('file').click()};
+$('file').onchange=async()=>{
+ const f=$('file').files[0];closeAsk();if(!f)return;
+ try{
+  if(f.size>CAP)throw new Error('That file is too big to be a progress export.');
+  let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer())}catch{throw new Error(NEW)}
+  const o=parseCSV(t),[n,c,h]=tally(o),[m]=tally(cur);incoming=o;
+  $('aq').textContent=`This file has ${n} answers across ${h} hands, ${Math.round(100*c/n)}% correct. `+(m?`Importing it replaces your current ${m} answers.`:'Import it?');
+  $('yes').textContent=m?'Replace my stats':'Import';$('ask').hidden=false;msg('');$('yes').focus();
+ }catch(e){msg(e.message)}finally{$('file').value=''}
+};
+$('no').onclick=()=>{closeAsk();msg('Import canceled. Nothing changed.')};
+async function swap(o,t){for(const b of['yes','imp','undo','reset'])$(b).disabled=true;msg('Saving…');
+ try{await replaceAll(o);if(filter=='weak')filter='all';deal();msg(t)}finally{for(const b of['yes','imp','undo','reset'])$(b).disabled=false}}
+$('yes').onclick=async()=>{if(!incoming)return;const o=incoming,[n]=tally(o);prev=structuredClone(cur);closeAsk();await swap(o,`Imported ${n} answers.`);$('undo').hidden=false};
+$('undo').onclick=async()=>{if(!prev)return;const o=prev;prev=null;$('undo').hidden=true;await swap(o,'Import undone. Your earlier stats are back.')};
+document.addEventListener('keydown',e=>{
+ if($('play').hidden||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+ const k=e.key.toUpperCase();if(!$('bj').hidden){if(k=='ENTER'||k==' '){e.preventDefault();endBJ()}}
+ else if('HSDP'.includes(k)&&k.length==1)answer(k);else if(k=='T')flipSum();
+ else if((k=='ENTER'||k==' ')&&!$('oops').hidden){e.preventDefault();next()}
+});
+score();deal();paint();
+}
+</script></body></html>
